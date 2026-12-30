@@ -1,0 +1,12 @@
+{
+  "name": "infoisland",
+  "version": "1.0.0",
+  "private": true,
+  "description": "InfoIsland 信息岛：3D 信息地图 + 实时信息聚合服务（零依赖 Node 服务）",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

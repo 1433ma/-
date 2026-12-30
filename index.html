@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>InfoIsland · 信息岛 — AI 与校园生活 3D 信息地图</title>
+  <meta name="description" content="中央火山汇聚 AI 大模型动态，十四座小岛环绕校园机会、奖助、考证、生活、心理、二手与实践信息。点击探索，消除信息差。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23F6E3B4'/%3E%3Cpath d='M3 18c3-1 5-1 9 0s6 1 9 0M5 14c2-1 4-1 7 0s5 1 7 0' fill='none' stroke='%232F8F86' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='8' r='3' fill='none' stroke='%232F8F86' stroke-width='1.8'/%3E%3C/svg%3E" />
+  <!-- 岩石材质：Poly Haven「Aerial Rocks 02」，CC0（https://polyhaven.com/a/aerial_rocks_02） -->
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- 3D 画布 -->
+  <canvas id="scene"></canvas>
+  <div class="vignette"></div>
+
+  <!-- 3D 画面不可用时的兜底列表（由 app.js 填充） -->
+  <div class="fallback" id="fallback" hidden></div>
+
+  <!-- 加载遮罩：模型就绪后淡出 -->
+  <div class="loading" id="loading">
+    <div class="loading-card">
+      <div class="loading-spinner"></div>
+      <div class="loading-title">正在搭建群岛…</div>
+      <div class="loading-sub">正在生成地形、海面与光影…</div>
+    </div>
+  </div>
+
+  <!-- 浮岛标签（由 scene.js 投影定位） -->
+  <div class="label-layer" id="labelLayer"></div>
+
+  <!-- 顶部品牌条 -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18c3-1 5-1 9 0s6 1 9 0"/><path d="M5 14c2-1 4-1 7 0s5 1 7 0"/><circle cx="12" cy="7" r="3"/><path d="M12 4V2"/></svg>
+      </span>
+      <span class="brand-text">InfoIsland<span class="brand-sub"> · 信息岛</span></span>
+    </div>
+    <div class="topbar-right">
+      <span class="live-dot"></span><span id="sceneStatus">海风正在捎来新消息</span>
+      <span class="sync-chip" id="syncChip" title="原型阶段使用示例数据，接入实时源后自动同步">示例数据 · 今天 08:00</span>
+      <button class="fav-btn" id="favBtn" type="button" aria-label="打开收藏夹">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3z"/></svg>
+        <span>收藏夹</span>
+        <b class="fav-badge" id="favBadge" hidden>0</b>
+      </button>
+    </div>
+  </header>
+
+  <!-- 飞鸟 / 跃鱼捎来的要闻（由 scene.js 投影定位） -->
+  <div class="wildlife-layer" id="wildlifeLayer"></div>
+  <div class="probe-layer" id="probeLayer"></div>
+  <div class="speed-hud" id="speedHud">
+    <div class="spd-top"><span class="spd-mode">自动探索</span><span><b class="spd-num">0.0</b> kn</span></div>
+    <div class="spd-bar"><span></span></div>
+  </div>
+  <div class="sr-only" id="wildlifeLive" aria-live="polite"></div>
+
+  <!-- 左下角提示 -->
+  <div class="hint">
+    <div class="hint-row"><kbd>拖拽</kbd> 旋转地图</div>
+    <div class="hint-row"><kbd>滚轮</kbd> 缩放</div>
+    <div class="hint-row"><kbd>点击小岛</kbd> 探索该分类</div>
+    <div class="hint-row"><kbd>小船 / 鱼群</kbd> 上课 · 看专业点评</div>
+  </div>
+
+  <div class="map-tools">
+    <button class="tool-btn primary" id="sailBtn" type="button">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15h18l-2 4H5l-2-4Z"/><path d="M12 3v12"/><path d="m12 4 6 7h-6"/></svg>
+      <span>开船探索</span>
+    </button>
+    <button class="tool-btn" id="resetBtn" type="button" aria-label="重置地图视角">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="m12 4 2 8-2 8-2-8 2-8Z"/></svg>
+      <span>总览</span>
+    </button>
+  </div>
+  <div class="sailing-help" id="sailingHelp" hidden><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 手动驾驶 · 靠近小岛自动浮现该岛信息 · 再次点击退出</div>
+
+  <!-- 触屏方向键（仅触摸设备显示） -->
+  <div class="dpad" id="dpad" hidden>
+    <button class="dpad-btn up" data-key="KeyW" type="button" aria-label="前进">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 5 5 15h14z"/></svg>
+    </button>
+    <button class="dpad-btn left" data-key="KeyA" type="button" aria-label="左转">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M5 12 15 5v14z"/></svg>
+    </button>
+    <button class="dpad-btn right" data-key="KeyD" type="button" aria-label="右转">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 12 9 5v14z"/></svg>
+    </button>
+    <button class="dpad-btn down" data-key="KeyS" type="button" aria-label="后退">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 19 5 9h14z"/></svg>
+    </button>
+  </div>
+
+  <!-- 中心引导（首次） -->
+  <div class="center-hint" id="centerHint">
+    <h1>AI 信息中枢</h1>
+    <p>中央火山汇聚大模型动态，十四座校园信息岛环绕四周。<br/>跟着海鸟与游鱼，发现今天不该错过的事。</p>
+  </div>
+
+  <!-- 详情面板 -->
+  <div class="overlay" id="overlay" hidden>
+    <div class="overlay-backdrop" data-close></div>
+    <div class="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+      <div class="panel-head">
+        <button class="btn-back" data-close aria-label="返回">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          返回地图
+        </button>
+        <div class="panel-title-wrap">
+          <span class="panel-icon" id="panelIcon"></span>
+          <div>
+            <h2 id="panelTitle"></h2>
+            <p id="panelDesc"></p>
+          </div>
+        </div>
+        <span class="panel-count" id="panelCount"></span>
+      </div>
+
+      <div class="panel-filters">
+        <div class="tabs" id="tabs">
+          <button class="tab active" data-filter="all">全部</button>
+          <button class="tab" data-filter="hot">重点</button>
+          <button class="tab" data-filter="latest">最新</button>
+        </div>
+        <div class="panel-search">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="panelSearch" type="text" placeholder="在本岛内搜索…" autocomplete="off" />
+        </div>
+        <div class="panel-sync" id="panelSync"></div>
+      </div>
+
+      <div class="panel-list" id="panelList"></div>
+    </div>
+  </div>
+
+  <!-- 收藏夹：保存在本机浏览器里，不在首页也能随时回看 -->
+  <div class="overlay" id="favOverlay" hidden>
+    <div class="overlay-backdrop" data-close-fav></div>
+    <div class="panel" role="dialog" aria-modal="true" aria-labelledby="favTitle">
+      <div class="panel-head">
+        <button class="btn-back" data-close-fav aria-label="返回">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          返回地图
+        </button>
+        <div class="panel-title-wrap">
+          <span class="panel-icon" id="favIcon">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3z"/></svg>
+          </span>
+          <div>
+            <h2 id="favTitle">我的收藏</h2>
+            <p id="favDesc">保存在这台设备的浏览器里，刷新或关掉页面都不会丢</p>
+          </div>
+        </div>
+        <span class="panel-count" id="favCount"></span>
+      </div>
+
+      <div class="panel-list" id="favList"></div>
+    </div>
+  </div>
+
+  <!-- 大模型课堂：从小船上进入，讲义 + 小测，学完记进度、得积分（存在本机浏览器里） -->
+  <div class="overlay" id="classOverlay" hidden>
+    <div class="overlay-backdrop" data-close-class></div>
+    <div class="panel" role="dialog" aria-modal="true" aria-labelledby="classTitle">
+      <div class="panel-head">
+        <button class="btn-back" data-close-class aria-label="返回">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          返回地图
+        </button>
+        <div class="panel-title-wrap">
+          <span class="panel-icon" id="classIcon">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1 2.5 3 6 3s6-2 6-3v-5"/></svg>
+          </span>
+          <div>
+            <h2 id="classTitle">大模型课堂</h2>
+            <p id="classDesc">讲义 + 小测 · 学完记进度、得积分</p>
+          </div>
+        </div>
+        <span class="panel-count" id="classCount"></span>
+      </div>
+
+      <div class="panel-list" id="classList"></div>
+    </div>
+  </div>
+
+  <!-- 专业点评：点鱼群进入，学生真实点评 -->
+  <div class="overlay" id="reviewOverlay" hidden>
+    <div class="overlay-backdrop" data-close-review></div>
+    <div class="panel" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+      <div class="panel-head">
+        <button class="btn-back" data-close-review aria-label="返回">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          返回地图
+        </button>
+        <div class="panel-title-wrap">
+          <span class="panel-icon" id="reviewIcon">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 0 1 11 4h2a8 8 0 0 1 8 8Z"/><path d="m12 8.5 1.1 2.2 2.4.4-1.7 1.7.4 2.4-2.2-1.2-2.2 1.2.4-2.4-1.7-1.7 2.4-.4L12 8.5Z"/></svg>
+          </span>
+          <div>
+            <h2 id="reviewTitle">专业点评</h2>
+            <p id="reviewDesc">鱼群承载 · 学生真实点评</p>
+          </div>
+        </div>
+        <span class="panel-count" id="reviewCount"></span>
+      </div>
+
+      <div class="panel-list">
+        <div class="major-tabs" id="majorTabs"></div>
+        <div class="review-summary" id="reviewSummary"></div>
+
+        <form class="review-form" id="reviewForm" novalidate>
+          <div class="rf-title">写一条点评</div>
+          <div class="rf-row">
+            <label class="rf-label" for="rvName">昵称</label>
+            <input class="rf-input" id="rvName" type="text" maxlength="16" placeholder="匿名同学" autocomplete="off" />
+          </div>
+          <div class="rf-row">
+            <span class="rf-label" id="rvRatingLabel">评分</span>
+            <div class="stars" id="rvStars" role="radiogroup" aria-labelledby="rvRatingLabel"></div>
+            <span class="rf-hint" id="rvRatingText">点星星打分</span>
+          </div>
+          <div class="rf-row">
+            <span class="rf-label">标签</span>
+            <div class="tag-picks" id="rvTags"></div>
+          </div>
+          <textarea class="rf-text" id="rvText" rows="3" maxlength="300" placeholder="说说课程难度、作业量、老师、实验设备、就业或考研氛围……（至少 8 个字）"></textarea>
+          <div class="rf-foot">
+            <span id="rvCount">0/300</span>
+            <button class="btn-link" id="rvSubmit" type="submit">发布点评</button>
+          </div>
+        </form>
+
+        <div id="reviewList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="importmap">
+    {"imports":{"three":"./js/lib/three.module.js","three/addons/":"./js/lib/addons/"}}
+  </script>
+  <script src="js/data.js"></script>
+  <script type="module" src="js/scene.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
